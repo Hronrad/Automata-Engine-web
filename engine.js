@@ -78,6 +78,7 @@
             this.grid = new Uint16Array(0);
             this.buffer = new Uint16Array(0);
             this.history = [];
+            this.historyFloor = null;
             this.generation = 0;
             this.currentPhase = "manual";
             this.phaseTimer = 0;
@@ -121,7 +122,36 @@
             return new Uint16Array(source);
         }
 
+        captureState() {
+            return {
+                grid: this.cloneGrid(this.grid),
+                generation: this.generation,
+                currentPhase: this.currentPhase,
+                phaseTimer: this.phaseTimer,
+                strokeRadius: this.strokeRadius
+            };
+        }
+
+        restoreState(snapshot, cloneGrid = true) {
+            if (!snapshot) {
+                return;
+            }
+
+            this.grid = cloneGrid ? this.cloneGrid(snapshot.grid) : snapshot.grid;
+            this.generation = snapshot.generation;
+            this.currentPhase = snapshot.currentPhase;
+            this.phaseTimer = snapshot.phaseTimer;
+            this.strokeRadius = snapshot.strokeRadius;
+
+            if (this.buffer.length !== this.grid.length) {
+                this.buffer = this.createGrid();
+            }
+        }
+
         resize() {
+            const previousCols = this.cols;
+            const previousRows = this.rows;
+            const previous = this.grid.length ? this.cloneGrid(this.grid) : null;
             const rect = this.canvas.getBoundingClientRect();
             const width = Math.max(320, Math.floor(rect.width || this.canvas.width || 960));
             const height = Math.max(240, Math.floor(rect.height || this.canvas.height || 640));
@@ -130,10 +160,6 @@
             this.canvas.height = height;
             this.cols = Math.max(1, Math.floor(width / this.cellSize));
             this.rows = Math.max(1, Math.floor(height / this.cellSize));
-
-            const previous = this.grid.length ? this.cloneGrid(this.grid) : null;
-            const previousCols = this.cols;
-            const previousRows = this.rows;
 
             this.grid = this.createGrid();
             this.buffer = this.createGrid();
@@ -147,6 +173,8 @@
                     }
                 }
             }
+
+            this.resetHistoryToCurrentFrame();
         }
 
         xyToIndex(col, row) {
@@ -162,10 +190,15 @@
         }
 
         snapshot() {
-            this.history.push(this.cloneGrid(this.grid));
+            this.history.push(this.captureState());
             if (this.history.length > this.historyLimit) {
                 this.history.shift();
             }
+        }
+
+        resetHistoryToCurrentFrame() {
+            this.history = [];
+            this.historyFloor = this.captureState();
         }
 
         emitPhaseChange(previousPhase, currentPhase) {
@@ -221,11 +254,11 @@
             this.pause();
             this.grid.fill(0);
             this.buffer.fill(0);
-            this.history = [];
             this.generation = 0;
             this.currentPhase = "manual";
             this.phaseTimer = 0;
             this.strokeRadius = 1;
+            this.resetHistoryToCurrentFrame();
             this.render();
         }
 
@@ -235,6 +268,7 @@
             for (let index = 0; index < this.grid.length; index++) {
                 this.grid[index] = Math.random() < density ? 1 : 0;
             }
+            this.resetHistoryToCurrentFrame();
             this.render();
         }
 
@@ -265,13 +299,18 @@
 
         rewind(steps = 1) {
             this.pause();
-            for (let step = 0; step < steps; step++) {
+            const safeSteps = Math.max(0, Math.floor(steps));
+            for (let step = 0; step < safeSteps; step++) {
                 if (!this.history.length) {
                     break;
                 }
-                this.grid = this.history.pop();
-                this.generation = Math.max(0, this.generation - 1);
+                this.restoreState(this.history.pop(), false);
             }
+
+            if (safeSteps > 0 && this.historyFloor && this.history.length === 0) {
+                this.restoreState(this.historyFloor);
+            }
+
             this.render();
         }
 
@@ -310,8 +349,10 @@
             this.pause();
             this.word = word.toUpperCase();
             this.grid.fill(0);
-            this.history = [];
             this.generation = 0;
+            this.currentPhase = "hold_text";
+            this.phaseTimer = 0;
+            this.strokeRadius = 1;
 
             const baseWidth = this.word.length * 5 + (this.word.length - 1) * 2;
             let scale = Math.floor((this.cols * 0.8) / baseWidth);
@@ -350,9 +391,7 @@
                 startX += letterWidth + spacing;
             }
 
-            this.currentPhase = "hold_text";
-            this.phaseTimer = 0;
-            this.strokeRadius = 1;
+            this.resetHistoryToCurrentFrame();
             this.render();
         }
 
@@ -376,6 +415,9 @@
 
             this.stampPattern(preset.cells, originX, originY, 1);
             this.currentPhase = "manual";
+            this.phaseTimer = 0;
+            this.strokeRadius = 1;
+            this.resetHistoryToCurrentFrame();
             this.render();
         }
 
@@ -420,6 +462,9 @@
 
             this.stampPattern(pattern.cells, originX, originY, 1);
             this.currentPhase = "manual";
+            this.phaseTimer = 0;
+            this.strokeRadius = 1;
+            this.resetHistoryToCurrentFrame();
             this.render();
         }
 
@@ -633,8 +678,7 @@
                 }
                 this.generation++;
             } else if (this.currentPhase === "reverse" && this.history.length > 0) {
-                this.grid = this.history.pop();
-                this.generation = Math.max(0, this.generation - 1);
+                this.restoreState(this.history.pop(), false);
             } else {
                 this.loadShowcaseWord(this.word);
                 return;
