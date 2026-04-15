@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automata Engine Demo</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <aside class="panel sidebar">
+        <div class="section">
+            <h1>Automata Engine</h1>
+            <p>高性能的 JS 元胞自动机渲染引擎演示。支持图案装载、周期演化、时间回溯与脉冲生成。</p>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Parameters</div>
+            <button id="docToggleBtn" class="section-toggle" type="button" aria-expanded="false" aria-controls="docPanel">
+                展开参数说明
+            </button>
+            <div id="docPanel" class="doc-panel" hidden>
+                <div class="doc-list">
+                    <div><strong>Playback</strong>：控制自动播放、单步推进，以及按历史快照回退 1 步或 30 步。</div>
+                    <div><strong>Preset</strong>：加载经典结构，如滑翔机枪、脉冲星、十五代振荡器、滑翔机和 Acorn。</div>
+                    <div><strong>Showcase Word</strong>：重播文字扩散到规则演化的完整 showcase 流程。</div>
+                    <div><strong>Load ASCII</strong>：把文本框中的 ASCII 图案装载到画布中央。</div>
+                    <div><strong>Random Soup</strong>：随机生成初始细胞分布，用于观察自发涌现。</div>
+                    <div><strong>Click Mode</strong>：选择点击画布时是切换单个细胞，还是注入环形脉冲。</div>
+                    <div><strong>Pulse Center</strong>：在画布中心注入一个高密度脉冲波前。</div>
+                    <div><strong>Clear</strong>：清空当前网格并重置世代、阶段和历史。</div>
+                    <div><strong>FPS</strong>：控制每秒推进帧数，数值越大演化越快。</div>
+                    <div><strong>Trail States</strong>：控制死亡细胞拖尾层数，越大拖尾越长。</div>
+                    <div><strong>Cell Size</strong>：控制单个细胞渲染尺寸，影响可见分辨率与画布格点数量。</div>
+                    <div><strong>Palette</strong>：切换不同的颜色方案，目前支持蓝色、灰度和琥珀色。</div>
+                    <div><strong>Stats</strong>：分别显示当前世代数、活细胞数、可回退历史深度和当前演化阶段。</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Playback</div>
+            <div class="button-row">
+                <button id="playPauseBtn" type="button">Pause</button>
+                <button id="stepBtn" type="button">Step</button>
+                <button id="rewindBtn" type="button">Rewind 1</button>
+                <button id="rewindManyBtn" type="button">Rewind 30</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Patterns</div>
+            <select id="presetSelect"></select>
+            <div class="button-row">
+                <button id="loadPresetBtn" type="button">Load Preset</button>
+                <button id="showcaseBtn" type="button">Showcase Word</button>
+            </div>
+            <textarea id="customPatternInput" spellcheck="false"></textarea>
+            <div class="button-row">
+                <button id="loadCustomBtn" type="button">Load ASCII</button>
+                <button id="randomizeBtn" type="button">Random Soup</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Pulse / Edit</div>
+            <select id="clickModeSelect">
+                <option value="toggle">Click to Toggle Cells</option>
+                <option value="pulse">Click to Inject Pulse</option>
+            </select>
+            <div class="button-row">
+                <button id="pulseCenterBtn" type="button">Pulse Center</button>
+                <button id="clearBtn" type="button">Clear</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Rendering</div>
+            <div class="range-row">
+                <label for="fpsRange">FPS <span id="fpsValue">15</span></label>
+                <input id="fpsRange" type="range" min="2" max="60" value="15">
+            </div>
+            <div class="range-row">
+                <label for="trailRange">Trail States <span id="trailValue">12</span></label>
+                <input id="trailRange" type="range" min="3" max="24" value="12">
+            </div>
+            <div class="range-row">
+                <label for="cellSizeRange">Cell Size <span id="cellSizeValue">8</span></label>
+                <input id="cellSizeRange" type="range" min="4" max="18" value="8">
+            </div>
+            <select id="paletteSelect">
+                <option value="neon">Neon Blue</option>
+                <option value="mono">Monochrome</option>
+                <option value="amber">Amber</option>
+            </select>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Stats</div>
+            <div class="stats-grid">
+                <div>
+                    <div class="stats-label">Generation</div>
+                    <div class="stats-value" id="statGeneration">0</div>
+                </div>
+                <div>
+                    <div class="stats-label">Active Cells</div>
+                    <div class="stats-value" id="statActive">0</div>
+                </div>
+                <div>
+                    <div class="stats-label">History</div>
+                    <div class="stats-value" id="statHistory">0</div>
+                </div>
+                <div>
+                    <div class="stats-label">Phase</div>
+                    <div class="stats-value" id="statPhase">manual</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hint">
+            键盘快捷键：
+            <br>`Space` 播放 / 暂停
+            <br>`→` 单步前进
+            <br>`←` 回退一步
+            <br>
+            <br>点击画布：
+            <br>在 `Click to Toggle Cells` 下可逐点编辑细胞
+            <br>在 `Click to Inject Pulse` 下可直接注入环形脉冲
+        </div>
+    </aside>
+
+    <main class="panel stage">
+        <div class="canvas-shell">
+            <canvas id="automata-canvas"></canvas>
+        </div>
+    </main>
+
+    <script src="./engine.js"></script>
+    <script src="./demo.js"></script>
+</body>
+</html>
